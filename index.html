@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Fullscreen Clock</title>
+  <style>
+    :root {
+      --bg-color: #000000;
+      --clock-color: #00bfff;
+      --font-family: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", monospace;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg-color);
+      color: var(--clock-color);
+      font-family: var(--font-family);
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    body {
+      position: fixed;
+      inset: 0;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3vmin;
+      background: var(--bg-color);
+      color: var(--clock-color);
+    }
+
+    #clockBox {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.2vmin;
+      line-height: 1;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    #date {
+      line-height: 1.1;
+      opacity: 0.9;
+    }
+
+    #time {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.04em;
+    }
+
+    #seconds {
+      display: inline-block;
+    }
+
+    #seconds.small {
+      font-size: 0.5em;
+      letter-spacing: -0.02em;
+    }
+
+    #settingsToggle {
+      position: fixed;
+      right: calc(14px + var(--safe-right));
+      bottom: calc(14px + var(--safe-bottom));
+      width: 48px;
+      height: 48px;
+      border: 1px solid color-mix(in srgb, var(--clock-color), transparent 45%);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--bg-color), #ffffff 8%);
+      color: var(--clock-color);
+      font-size: 24px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      z-index: 20;
+      opacity: 0.85;
+      backdrop-filter: blur(8px);
+    }
+
+    #settingsToggle:hover,
+    #settingsToggle:focus-visible {
+      opacity: 1;
+      outline: 2px solid color-mix(in srgb, var(--clock-color), transparent 25%);
+      outline-offset: 2px;
+    }
+
+    #settingsPanel {
+      position: fixed;
+      right: calc(14px + var(--safe-right));
+      bottom: calc(72px + var(--safe-bottom));
+      width: min(360px, calc(100vw - 28px - var(--safe-right)));
+      max-height: min(70vh, 620px);
+      overflow: auto;
+      border: 1px solid color-mix(in srgb, var(--clock-color), transparent 55%);
+      border-radius: 18px;
+      padding: 16px;
+      background: color-mix(in srgb, var(--bg-color), #ffffff 10%);
+      color: var(--clock-color);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+      z-index: 15;
+    }
+
+    #settingsPanel[hidden] {
+      display: none;
+    }
+
+    #settingsPanel h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+
+    .field.inline {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+
+    .field label,
+    .field span {
+      opacity: 0.95;
+    }
+
+    input[type="text"],
+    input[type="color"],
+    select {
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid color-mix(in srgb, var(--clock-color), transparent 55%);
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: color-mix(in srgb, var(--bg-color), #ffffff 14%);
+      color: var(--clock-color);
+      font: inherit;
+    }
+
+    input[type="color"] {
+      padding: 3px;
+    }
+
+    input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--clock-color);
+    }
+
+    .buttons {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    button.action {
+      flex: 1;
+      min-height: 38px;
+      border: 1px solid color-mix(in srgb, var(--clock-color), transparent 55%);
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--bg-color), #ffffff 14%);
+      color: var(--clock-color);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .note {
+      margin-top: 12px;
+      font-size: 12px;
+      line-height: 1.45;
+      opacity: 0.76;
+    }
+
+    #keepAwakeMedia {
+      display: none;
+    }
+
+    @supports not (color: color-mix(in srgb, #000, #fff)) {
+      #settingsToggle,
+      #settingsPanel,
+      input[type="text"],
+      input[type="color"],
+      select,
+      button.action {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(0, 191, 255, 0.45);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main id="app" aria-label="Clock">
+    <section id="clockBox">
+      <div id="date" aria-live="polite"></div>
+      <div id="time" aria-live="polite">
+        <span id="hourMinute"></span><span id="seconds"></span>
+      </div>
+    </section>
+  </main>
+
+  <button id="settingsToggle" type="button" aria-label="Open settings" aria-expanded="false">⚙</button>
+
+  <aside id="settingsPanel" hidden aria-label="Settings">
+    <h2>Settings</h2>
+
+    <div class="field">
+      <label for="bgColor">Background color</label>
+      <input id="bgColor" type="color" value="#000000">
+    </div>
+
+    <div class="field">
+      <label for="clockColor">Clock text color</label>
+      <input id="clockColor" type="color" value="#00bfff">
+    </div>
+
+    <div class="field">
+      <label for="fontPreset">Font</label>
+      <select id="fontPreset">
+        <option value="monoSans">Monospace sans-serif</option>
+        <option value="systemSans">System sans-serif</option>
+        <option value="serif">Serif</option>
+        <option value="custom">Custom</option>
+      </select>
+    </div>
+
+    <div class="field" id="customFontField" hidden>
+      <label for="customFont">Custom CSS font-family</label>
+      <input id="customFont" type="text" value='ui-monospace, "SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", monospace'>
+    </div>
+
+    <div class="field inline">
+      <span>Show date</span>
+      <input id="showDate" type="checkbox">
+    </div>
+
+    <div class="field inline">
+      <span>Show weekday</span>
+      <input id="showWeekday" type="checkbox">
+    </div>
+
+    <div class="field inline">
+      <span>Show seconds</span>
+      <input id="showSeconds" type="checkbox">
+    </div>
+
+    <div class="field inline">
+      <span>Small seconds</span>
+      <input id="smallSeconds" type="checkbox">
+    </div>
+
+    <div class="buttons">
+      <button class="action" id="fullscreenButton" type="button">Fullscreen</button>
+      <button class="action" id="resetButton" type="button">Reset</button>
+    </div>
+
+    <p class="note">
+      Settings are saved in localStorage. Keep-awake uses the Screen Wake Lock API when available, with silent media playback as a fallback. Some browsers require tapping the screen once after loading.
+    </p>
+  </aside>
+
+  <audio id="keepAwakeMedia" loop preload="auto" playsinline muted>
+    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=" type="audio/wav">
+  </audio>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const STORAGE_KEY = "fullscreen-clock-settings-v1";
+
+      const fontFamilies = {
+        monoSans: 'ui-monospace, "SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", monospace',
+        systemSans: 'system-ui, -apple-system, "BlinkMacSystemFont", "Segoe UI", sans-serif',
+        serif: 'Georgia, "Times New Roman", serif',
+      };
+
+      const defaultSettings = {
+        bgColor: "#000000",
+        clockColor: "#00bfff",
+        fontPreset: "monoSans",
+        customFont: fontFamilies.monoSans,
+        showDate: false,
+        showWeekday: false,
+        showSeconds: true,
+        smallSeconds: false,
+      };
+
+      const els = {
+        root: document.documentElement,
+        app: document.getElementById("app"),
+        clockBox: document.getElementById("clockBox"),
+        date: document.getElementById("date"),
+        time: document.getElementById("time"),
+        hourMinute: document.getElementById("hourMinute"),
+        seconds: document.getElementById("seconds"),
+        settingsToggle: document.getElementById("settingsToggle"),
+        settingsPanel: document.getElementById("settingsPanel"),
+        bgColor: document.getElementById("bgColor"),
+        clockColor: document.getElementById("clockColor"),
+        fontPreset: document.getElementById("fontPreset"),
+        customFontField: document.getElementById("customFontField"),
+        customFont: document.getElementById("customFont"),
+        showDate: document.getElementById("showDate"),
+        showWeekday: document.getElementById("showWeekday"),
+        showSeconds: document.getElementById("showSeconds"),
+        smallSeconds: document.getElementById("smallSeconds"),
+        fullscreenButton: document.getElementById("fullscreenButton"),
+        resetButton: document.getElementById("resetButton"),
+        keepAwakeMedia: document.getElementById("keepAwakeMedia"),
+      };
+
+      let settings = loadSettings();
+      let wakeLock = null;
+      let lastTimeText = "";
+      let lastDateText = "";
+
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...defaultSettings };
+          return { ...defaultSettings, ...JSON.parse(raw) };
+        } catch {
+          return { ...defaultSettings };
+        }
+      }
+
+      function saveSettings() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      }
+
+      function normalizeHex(value, fallback) {
+        if (typeof value !== "string") return fallback;
+        const trimmed = value.trim();
+        return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : fallback;
+      }
+
+      function currentFontFamily() {
+        if (settings.fontPreset === "custom") {
+          return settings.customFont.trim() || defaultSettings.customFont;
+        }
+        return fontFamilies[settings.fontPreset] || fontFamilies.monoSans;
+      }
+
+      function applySettings() {
+        settings.bgColor = normalizeHex(settings.bgColor, defaultSettings.bgColor);
+        settings.clockColor = normalizeHex(settings.clockColor, defaultSettings.clockColor);
+
+        els.root.style.setProperty("--bg-color", settings.bgColor);
+        els.root.style.setProperty("--clock-color", settings.clockColor);
+        els.root.style.setProperty("--font-family", currentFontFamily());
+
+        els.bgColor.value = settings.bgColor;
+        els.clockColor.value = settings.clockColor;
+        els.fontPreset.value = settings.fontPreset;
+        els.customFont.value = settings.customFont;
+        els.customFontField.hidden = settings.fontPreset !== "custom";
+        els.showDate.checked = settings.showDate;
+        els.showWeekday.checked = settings.showWeekday;
+        els.showSeconds.checked = settings.showSeconds;
+        els.smallSeconds.checked = settings.smallSeconds;
+        els.smallSeconds.disabled = !settings.showSeconds;
+        els.seconds.classList.toggle("small", settings.showSeconds && settings.smallSeconds);
+
+        updateClock(true);
+        fitText();
+        saveSettings();
+      }
+
+      function updateClock(force = false) {
+        const now = new Date();
+
+        const pad2 = (value) => String(value).padStart(2, "0");
+
+        const hourText = String(now.getHours());
+        const minuteText = pad2(now.getMinutes());
+        const secondsText = settings.showSeconds ? pad2(now.getSeconds()) : "";
+
+        const hourMinuteText = `${hourText}:${minuteText}`;
+        const timeText = settings.showSeconds
+          ? `${hourMinuteText}:${secondsText}`
+          : hourMinuteText;
+
+        const dateOptions = {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        };
+
+        if (settings.showWeekday) {
+          dateOptions.weekday = "long";
+        }
+
+        const dateText = settings.showDate || settings.showWeekday
+          ? now.toLocaleDateString(undefined, dateOptions)
+          : "";
+
+        if (force || timeText !== lastTimeText) {
+          els.hourMinute.textContent = hourMinuteText;
+          els.seconds.textContent = settings.showSeconds ? `:${secondsText}` : "";
+          els.seconds.hidden = !settings.showSeconds;
+          els.seconds.classList.toggle("small", settings.showSeconds && settings.smallSeconds);
+          lastTimeText = timeText;
+        }
+
+        if (force || dateText !== lastDateText) {
+          els.date.textContent = dateText;
+          els.date.hidden = !dateText;
+          lastDateText = dateText;
+        }
+
+        fitText();
+      }
+
+      function fitText() {
+        const box = els.clockBox;
+        const dateVisible = !els.date.hidden;
+        const boxWidth = box.clientWidth;
+        const boxHeight = box.clientHeight;
+
+        if (boxWidth <= 0 || boxHeight <= 0) return;
+
+        const dateRatio = dateVisible ? 0.20 : 0;
+        const timeRatio = dateVisible ? 0.72 : 0.92;
+
+        let low = 8;
+        let high = Math.max(16, Math.floor(boxHeight));
+        let best = low;
+
+        for (let i = 0; i < 18; i++) {
+          const mid = Math.floor((low + high) / 2);
+          els.time.style.fontSize = `${mid * timeRatio}px`;
+          els.date.style.fontSize = `${mid * dateRatio}px`;
+
+          const tooWide = Math.max(els.time.scrollWidth, els.date.scrollWidth || 0) > boxWidth;
+          const tooTall = box.scrollHeight > boxHeight;
+
+          if (tooWide || tooTall) {
+            high = mid - 1;
+          } else {
+            best = mid;
+            low = mid + 1;
+          }
+        }
+
+        els.time.style.fontSize = `${best * timeRatio}px`;
+        els.date.style.fontSize = `${best * dateRatio}px`;
+      }
+
+      function setPanelOpen(open) {
+        els.settingsPanel.hidden = !open;
+        els.settingsToggle.setAttribute("aria-expanded", String(open));
+        els.settingsToggle.setAttribute("aria-label", open ? "Close settings" : "Open settings");
+      }
+
+      async function requestWakeLock() {
+        if (!("wakeLock" in navigator)) return false;
+
+        try {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => {
+            wakeLock = null;
+          });
+          return true;
+        } catch {
+          wakeLock = null;
+          return false;
+        }
+      }
+
+      async function startKeepAwake() {
+        await requestWakeLock();
+
+        try {
+          els.keepAwakeMedia.muted = true;
+          await els.keepAwakeMedia.play();
+        } catch {
+          // Autoplay may be blocked until user interaction.
+        }
+      }
+
+      function bindInputs() {
+        els.settingsToggle.addEventListener("click", () => {
+          setPanelOpen(els.settingsPanel.hidden);
+        });
+
+        els.bgColor.addEventListener("input", () => {
+          settings.bgColor = els.bgColor.value;
+          applySettings();
+        });
+
+        els.clockColor.addEventListener("input", () => {
+          settings.clockColor = els.clockColor.value;
+          applySettings();
+        });
+
+        els.fontPreset.addEventListener("change", () => {
+          settings.fontPreset = els.fontPreset.value;
+          applySettings();
+        });
+
+        els.customFont.addEventListener("input", () => {
+          settings.customFont = els.customFont.value;
+          applySettings();
+        });
+
+        els.showDate.addEventListener("change", () => {
+          settings.showDate = els.showDate.checked;
+          applySettings();
+        });
+
+        els.showWeekday.addEventListener("change", () => {
+          settings.showWeekday = els.showWeekday.checked;
+          applySettings();
+        });
+
+        els.showSeconds.addEventListener("change", () => {
+          settings.showSeconds = els.showSeconds.checked;
+          applySettings();
+        });
+
+        els.smallSeconds.addEventListener("change", () => {
+          settings.smallSeconds = els.smallSeconds.checked;
+          applySettings();
+        });
+
+        els.fullscreenButton.addEventListener("click", async () => {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen().catch(() => {});
+          } else {
+            await document.exitFullscreen().catch(() => {});
+          }
+          await startKeepAwake();
+          fitText();
+        });
+
+        els.resetButton.addEventListener("click", () => {
+          settings = { ...defaultSettings };
+          applySettings();
+        });
+
+        document.addEventListener("visibilitychange", async () => {
+          if (document.visibilityState === "visible") {
+            await startKeepAwake();
+            updateClock(true);
+          }
+        });
+
+        window.addEventListener("resize", fitText);
+        window.addEventListener("orientationchange", () => {
+          setTimeout(fitText, 300);
+        });
+
+        ["pointerdown", "keydown", "touchstart"].forEach((eventName) => {
+          document.addEventListener(eventName, startKeepAwake, { once: true, passive: true });
+        });
+      }
+
+      bindInputs();
+      applySettings();
+      updateClock(true);
+      startKeepAwake();
+
+      setInterval(updateClock, 250);
+    })();
+  </script>
+</body>
+</html>
