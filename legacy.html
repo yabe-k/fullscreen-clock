@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Clock">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Clock</title>
+<style>
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  overflow: hidden; background: #000; color: #fcf803;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+#clock-area { position: fixed; top: 0; left: 0; right: 0; bottom: 10px; overflow: hidden; }
+#clock { display: block; width: 100%; height: 100%; }
+#seconds-track { position: fixed; left: 0; right: 0; bottom: 0; height: 10px; background: #000; }
+#seconds { position: absolute; left: 0; top: 0; height: 10px; width: 0; background: #fcf803; }
+</style>
+</head>
+<body>
+<div id="clock-area"><canvas id="clock" role="img" aria-label="現在時刻"></canvas></div>
+<div id="seconds-track" aria-hidden="true"><div id="seconds"></div></div>
+<script>
+(function () {
+  'use strict';
+  var COLOR = '#fcf803';
+  var FONT = 'bold 256px Arial, Helvetica, sans-serif';
+  var PAD = 32;
+  var BASELINE = 300;
+  var area = document.getElementById('clock-area');
+  var canvas = document.getElementById('clock');
+  var ctx = canvas.getContext('2d');
+  var bar = document.getElementById('seconds');
+  var probe = document.createElement('canvas');
+  var pctx = probe.getContext('2d');
+  var lastText = null, lastSecond = -1, bounds = null;
+  var timer = null;
+
+  function twoDigits(n) { return (n < 10 ? '0' : '') + n; }
+
+  // Measure actual painted pixels, not the font's line box.
+  // Avoid TextMetrics.actualBoundingBox*, unavailable in older WebKit.
+  function measureInk(text) {
+    pctx.font = FONT;
+    probe.width = Math.ceil(pctx.measureText(text).width) + 2 * PAD;
+    probe.height = 384;
+    pctx.font = FONT;
+    pctx.textAlign = 'left';
+    pctx.textBaseline = 'alphabetic';
+    pctx.fillStyle = COLOR;
+    pctx.fillText(text, PAD, BASELINE);
+    var w = probe.width, h = probe.height;
+    var pixels = pctx.getImageData(0, 0, w, h).data;
+    var minX = w, minY = h, maxX = -1, maxY = -1;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (pixels[(y * w + x) * 4 + 3] !== 0) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) {
+      return { x: PAD, y: BASELINE - 256, w: Math.max(1, w - 2 * PAD), h: 256 };
+    }
+    return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+  }
+
+  function fitCanvas() {
+    var w = area.clientWidth, h = area.clientHeight;
+    if (!w || !h) return false;
+    // Limit backing-store size for older iOS devices; CSS size stays unchanged.
+    var ratio = Math.min(window.devicePixelRatio || 1, 2,
+      4096 / w, 4096 / h, Math.sqrt(4000000 / (w * h)));
+    var bw = Math.max(1, Math.round(w * ratio));
+    var bh = Math.max(1, Math.round(h * ratio));
+    if (canvas.width === bw && canvas.height === bh) return false;
+    canvas.width = bw;
+    canvas.height = bh;
+    return true;
+  }
+
+  function paint(text) {
+    if (!bounds || !canvas.width || !canvas.height) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Draw vector text at independent X and Y scales for maximum coverage.
+    var sx = canvas.width / bounds.w;
+    var sy = canvas.height / bounds.h;
+    ctx.setTransform(sx, 0, 0, sy, -bounds.x * sx, -bounds.y * sy);
+    ctx.font = FONT;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = COLOR;
+    ctx.fillText(text, PAD, BASELINE);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function update(force) {
+    var now = new Date();
+    var text = twoDigits(now.getHours()) + ':' + twoDigits(now.getMinutes());
+    var changed = text !== lastText;
+    if (changed) {
+      bounds = measureInk(text);
+      lastText = text;
+      canvas.setAttribute('aria-label', text);
+    }
+    var resized = fitCanvas();
+    if (changed || resized || force) paint(text);
+    var second = now.getSeconds();
+    if (changed || second !== lastSecond || force) {
+      bar.style.width = (second / 60 * 100) + '%';
+      lastSecond = second;
+    }
+  }
+
+  // Recalculate from the system clock on each tick, never accumulate elapsed time.
+  function tick() {
+    if (timer !== null) clearTimeout(timer);
+    update(false);
+    timer = setTimeout(tick, 1000 - new Date().getMilliseconds() + 10);
+  }
+
+  function refresh() { update(true); tick(); }
+  window.addEventListener('resize', refresh, false);
+  window.addEventListener('orientationchange', function () {
+    refresh();
+    // Older Safari can report the previous viewport size during rotation.
+    setTimeout(refresh, 250);
+    setTimeout(refresh, 700);
+  }, false);
+  window.addEventListener('pageshow', refresh, false);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) refresh();
+  }, false);
+
+  // Optional fullscreen where the browser exposes the API (not iPhone iOS 12).
+  // No visible buttons: tap/click the clock to request fullscreen.
+  area.addEventListener('click', function () {
+    var root = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement ||
+        document.webkitIsFullScreen || navigator.standalone) return;
+    var request = root.requestFullscreen || root.webkitRequestFullscreen || root.webkitRequestFullScreen;
+    if (request) {
+      try {
+        var result = request.call(root);
+        if (result && typeof result.catch === 'function') result.catch(function () {});
+      } catch (e) { /* Browser does not allow fullscreen. */ }
+    }
+  }, false);
+  document.addEventListener('fullscreenchange', refresh, false);
+  document.addEventListener('webkitfullscreenchange', refresh, false);
+  refresh();
+}());
+</script>
+</body>
+</html>
