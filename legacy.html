@@ -62,10 +62,22 @@
       width: 0;
       background: #fcf803;
     }
+
+    #font-preload {
+      position: fixed;
+      left: 0;
+      top: 0;
+      font-family: 'Oswald', sans-serif;
+      font-weight: 500;
+      font-size: 16px;
+      opacity: 0;
+      pointer-events: none;
+    }
   </style>
 </head>
 
 <body>
+  <span id="font-preload" aria-hidden="true">0123456789:</span>
   <div id="clock-area"><canvas id="clock" role="img" aria-label="現在時刻"></canvas></div>
   <div id="seconds-track" aria-hidden="true">
     <div id="seconds"></div>
@@ -74,7 +86,7 @@
     (function () {
       'use strict';
       var COLOR = '#fcf803';
-      var FONT = '256px "Oswald", Lato, Arial, Helvetica, sans-serif';
+      var FONT = '500 256px "Oswald", Lato, Arial, Helvetica, sans-serif';
       var PAD = 32;
       var BASELINE = 300;
       var area = document.getElementById('clock-area');
@@ -210,12 +222,15 @@
       }
       window.addEventListener('load', reloadFont, false);
       if (document.fonts) {
+        if (typeof document.fonts.addEventListener === 'function') {
+          document.fonts.addEventListener('loadingdone', reloadFont, false);
+        }
         if (document.fonts.ready && typeof document.fonts.ready.then === 'function') {
           document.fonts.ready.then(reloadFont, function () { });
         }
         if (typeof document.fonts.load === 'function') {
           try {
-            document.fonts.load(FONT).then(reloadFont, function () { });
+            document.fonts.load('500 256px "Oswald"').then(reloadFont, function () { });
           } catch (e) { /* Ignore font loading errors; fallback font will be used. */ }
         }
       }
